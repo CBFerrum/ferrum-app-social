@@ -2379,14 +2379,14 @@ async fn inbox_acts(t: &T) {
 
 /// A Lemmy that reads one comment (400) and takes `ops` (Social's name, the path) as acts, each carrying an
 /// `Idempotency-Key` when `idem`; `on_act` answers what reaches an act. Gives the fake, the connection and the comment.
-async fn acts_net(t: &T, name: &str, ops: &[(&str, &str)], idem: bool, on_act: impl FnMut(&Req) -> Resp + Send + 'static) -> (Fake, Uuid, Uuid) {
+async fn acts_net(t: &T, name: &str, cid: i64, ops: &[(&str, &str)], idem: bool, on_act: impl FnMut(&Req) -> Resp + Send + 'static) -> (Fake, Uuid, Uuid) {
     let on_act = Arc::new(Mutex::new(on_act));
     let net = fake(move |r| match (r.method.as_str(), r.path()) {
         ("POST", "/api/v3/user/login") => ok(json!({"jwt": "JWT-1"})),
         _ if r.header("authorization") != "Bearer JWT-1" => status(400, json!({"error": "not_logged_in"})),
         ("GET", "/api/v3/site") => ok(json!({"my_user": {"local_user_view": {"person": {"id": 5, "name": "northwind", "display_name": "Northwind"}}}})),
         ("GET", "/api/v3/user/replies") => {
-            ok(json!({"replies": [{"comment_reply": {"id": 9}, "comment": {"id": 400, "content": "Love it"}, "creator": {"id": 21, "name": "ivy"}, "post": {"id": 70}}]}))
+            ok(json!({"replies": [{"comment_reply": {"id": 9}, "comment": {"id": cid, "content": "Love it"}, "creator": {"id": 21, "name": "ivy"}, "post": {"id": 70}}]}))
         }
         ("POST", p) if p.starts_with("/api/v3/act/") => (on_act.lock().unwrap())(r),
         _ => status(404, json!({"error": "not_found"})),
@@ -2407,7 +2407,12 @@ async fn acts_net(t: &T, name: &str, ops: &[(&str, &str)], idem: bool, on_act: i
     t.account(name, "northwind", conn, "5").await;
     t.k.pull_now(&t.admin, conn, "replies").await.unwrap();
     t.work().await;
-    let comment = t.rows("SocialMessage", json!({})).await.into_iter().find(|m| m["via_connection"] == conn.to_string()).expect("the comment was read");
+    let comment = t
+        .rows("SocialMessage", json!({}))
+        .await
+        .into_iter()
+        .find(|m| m["via_connection"] == conn.to_string() && m["external_id"] == cid.to_string())
+        .expect("the comment was read");
     (net, conn, uid(&comment["id"]))
 }
 
@@ -2428,7 +2433,7 @@ async fn inbox_acts_faults(t: &T) {
     // the network, which knows the key, does it once.
     let taken: Arc<Mutex<Vec<String>>> = Arc::default();
     let (tk, lose) = (taken.clone(), Arc::new(Mutex::new(true)));
-    let (net, _conn, comment) = acts_net(t, "lemmy_lost", &[("like_comment", "like")], true, move |r| {
+    let (net, _conn, comment) = acts_net(t, "lemmy_lost", 501, &[("like_comment", "like")], true, move |r| {
         let key = r.header("idempotency-key").to_string();
         if !tk.lock().unwrap().contains(&key) {
             tk.lock().unwrap().push(key);
@@ -2447,7 +2452,7 @@ async fn inbox_acts_faults(t: &T) {
 
     // The same lost answer on an act that carries no key the network knows: not sent again (it may have been done).
     let lose = Arc::new(Mutex::new(true));
-    let (net, _c, comment) = acts_net(t, "lemmy_nokey", &[("hide_comment", "hide")], false, move |_| {
+    let (net, _c, comment) = acts_net(t, "lemmy_nokey", 502, &[("hide_comment", "hide")], false, move |_| {
         if std::mem::replace(&mut *lose.lock().unwrap(), false) { Resp::Lost } else { ok(json!({})) }
     })
     .await;
@@ -2460,7 +2465,7 @@ async fn inbox_acts_faults(t: &T) {
     // 429 with Retry-After: the first try is refused and the message says it will try again; the next turn, inside the
     // wait, sends nothing; once it has passed the act goes out and the notice is gone.
     let limited = Arc::new(Mutex::new(true));
-    let (net, _c, comment) = acts_net(t, "lemmy_429", &[("like_comment", "like")], true, move |_| {
+    let (net, _c, comment) = acts_net(t, "lemmy_429", 503, &[("like_comment", "like")], true, move |_| {
         if std::mem::replace(&mut *limited.lock().unwrap(), false) {
             with_headers(429, &[("Retry-After", "2")], &json!({"error": "rate_limit_error"}).to_string())
         } else {
@@ -2485,7 +2490,7 @@ async fn inbox_acts_faults(t: &T) {
 
     // A connection without the operation: nothing is offered, nothing is queued, nothing is sent; one with only some
     // of them offers only those.
-    let (net, _c, comment) = acts_net(t, "lemmy_bare", &[], true, |_| ok(json!({}))).await;
+    let (net, _c, comment) = acts_net(t, "lemmy_bare", 504, &[], true, |_| ok(json!({}))).await;
     for act in ["like", "hide", "remove"] {
         let who = if act == "remove" { &t.manager } else { &t.author };
         let e = t.act(who, "SocialMessage", comment, act, json!({})).await.unwrap_err().to_string();
@@ -2497,13 +2502,13 @@ async fn inbox_acts_faults(t: &T) {
     assert!(m["act_pending"].is_null() && m["act_failure"].is_null(), "nothing was queued: {m:?}");
     t.work().await;
     assert!(net.to("POST", "/act/").is_empty(), "nothing reached the network: {:?}", net.order());
-    let (_net, _c, comment) = acts_net(t, "lemmy_likes", &[("like_comment", "like")], true, |_| ok(json!({}))).await;
+    let (_net, _c, comment) = acts_net(t, "lemmy_likes", 505, &[("like_comment", "like")], true, |_| ok(json!({}))).await;
     let can = t.act(&t.author, "SocialMessage", comment, "can", Value::Null).await.unwrap();
     assert_eq!((can["like"].clone(), can["hide"].clone(), can["remove"].clone()), (json!(true), json!(false), json!(false)), "{can}");
 
     // A wake over a message that was moved on: the status is read where it is written, so a message that is no longer
     // Snoozed is left as it is even when its old time is still on it (a write that skipped the screen's own clearing).
-    let (_net, _c, moved) = acts_net(t, "lemmy_wake", &[], true, |_| ok(json!({}))).await;
+    let (_net, _c, moved) = acts_net(t, "lemmy_wake", 506, &[], true, |_| ok(json!({}))).await;
     let system = Ctx::system(t.tenant, t.k.registry.schema(t.tenant).await.unwrap());
     let past = (Utc::now() + Duration::hours(1)).to_rfc3339();
     let mut tx = t.k.db.tenant_tx(t.tenant).await.unwrap();
@@ -2521,7 +2526,7 @@ async fn inbox_acts_faults(t: &T) {
     let m = state(moved).await;
     assert!(m["status"] == "Assigned" && m["assigned_to"] == "author@brands.test" && m["snoozed_until"].is_string(), "left as it is: {m:?}");
     // And one still snoozed whose time has not come stays snoozed.
-    let (_net, _c, early) = acts_net(t, "lemmy_early", &[], true, |_| ok(json!({}))).await;
+    let (_net, _c, early) = acts_net(t, "lemmy_early", 507, &[], true, |_| ok(json!({}))).await;
     t.k.update(&t.author, "SocialMessage", early, obj(json!({"status": "Snoozed", "snoozed_until": (Utc::now() + Duration::hours(9)).to_rfc3339()})), None)
         .await
         .unwrap();
