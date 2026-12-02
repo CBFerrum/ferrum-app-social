@@ -691,6 +691,10 @@ fn fake_x(n: &mut Net, r: &Req) -> Resp {
             n.list(&format!("x:{what}")).push(id);
             ok(json!({"data": {"retweeted": true, "liked": true}}))
         }
+        ("PUT", ["2", "tweets", id, "hidden"]) => {
+            n.list("x:hidden").push(json!({"id": id, "body": r.json()}));
+            ok(json!({"data": {"hidden": true}}))
+        }
         ("POST", ["2", "media", "upload", "initialize"]) => {
             let b = r.json();
             let video = b["media_type"].as_str().unwrap_or_default().starts_with("video/");
@@ -854,6 +858,10 @@ async fn x(t: &T) {
         let mut n = t.net();
         assert_eq!((n.list("x:retweets").clone(), n.list("x:likes").clone()), (vec![first["id"].clone()], vec![first["id"].clone()]));
     }
+    // A reply is hidden under the tweet's own id, with the body X documents.
+    t.call("x", "hide_comment", json!({"id": "17099"}), Some("hide:x1")).await.unwrap();
+    assert_eq!(t.net().list("x:hidden").clone(), vec![json!({"id": "17099", "body": {"hidden": true}})]);
+    assert!(t.net().last("x", "PUT", "/2/tweets/17099/hidden").bearer().is_some(), "as the signed-in account");
     t.call("x", "delete", json!({"id": out["id"], "item": 1, "follow_up": "thread", "root": first["id"]}), Some(&format!("delete:{key}:1"))).await.unwrap();
     assert!(!t.net().list("x:tweets").iter().any(|x| x["id"] == out["id"]));
     t.call("x", "send_message", json!({"to": "a9", "text": "Thanks!", "author": "a9"}), Some("reply:dm1")).await.unwrap();
@@ -1662,6 +1670,14 @@ fn fake_instagram(n: &mut Net, r: &Req) -> Resp {
             n.list("ig:comments").push(json!({"id": id, "on": m, "message": r.json()["message"]}));
             ok(json!({"id": id}))
         }
+        ("POST", [c]) if r.query.get("hide").map(String::as_str) == Some("true") => {
+            n.list("ig:hidden").push(json!(c));
+            ok(json!({"success": true}))
+        }
+        ("DELETE", [c]) => {
+            n.list("ig:deleted").push(json!(c));
+            ok(json!({"success": true}))
+        }
         ("GET", [_m, "insights"]) => ok(json!({"data": [{"name": "reach", "values": [{"value": 70}]}, {"name": "views", "values": [{"value": 120}]},
                                                         {"name": "total_interactions", "values": [{"value": 15}]}, {"name": "likes", "values": [{"value": 10}]}]})),
         ("GET", [u]) if user(u) => {
@@ -1820,6 +1836,13 @@ async fn instagram(t: &T) {
     )
     .await;
     assert_eq!((c["kind"].as_str(), c["author"].as_str(), c["post_external_id"].as_str()), (Some("Comment"), Some("ana"), Some("M3")), "{c:?}");
+    // A comment hidden and one deleted, by the comment's own id (`hide=true` on the comment, DELETE on the comment).
+    t.call("instagram", "hide_comment", json!({"id": "1799"}), Some("hide:igf")).await.unwrap();
+    t.call("instagram", "delete_comment", json!({"id": "1800"}), Some("delete:igf")).await.unwrap();
+    let mut n = t.net();
+    assert_eq!((n.list("ig:hidden").clone(), n.list("ig:deleted").clone()), (vec![json!("1799")], vec![json!("1800")]));
+    n.list("ig:hidden").clear();
+    n.list("ig:deleted").clear();
 }
 
 async fn instagram_standalone(t: &T) {
@@ -1846,6 +1869,11 @@ async fn instagram_standalone(t: &T) {
     let a = t.call("instagram_standalone", "account", json!({"account_id": null, "handle": null}), None).await.unwrap();
     assert_eq!(a["followers"], 999);
     assert_eq!(t.net().last("igs", "GET", "/refresh_access_token").query.get("grant_type").map(String::as_str), Some("ig_refresh_token"));
+    // The same two comment operations on Instagram's own sign-in.
+    t.call("instagram_standalone", "hide_comment", json!({"id": "1801"}), Some("hide:igs")).await.unwrap();
+    t.call("instagram_standalone", "delete_comment", json!({"id": "1802"}), Some("delete:igs")).await.unwrap();
+    let mut n = t.net();
+    assert_eq!((n.list("ig:hidden").clone(), n.list("ig:deleted").clone()), (vec![json!("1801")], vec![json!("1802")]));
 }
 
 // ───────────── Threads ─────────────
@@ -2169,6 +2197,10 @@ fn fake_youtube(n: &mut Net, r: &Req) -> Resp {
         ("GET", "/youtube/v3/videos") => {
             ok(json!({"items": [{"id": r.query.get("id"), "statistics": {"viewCount": "1500", "likeCount": "40", "commentCount": "6"}}]}))
         }
+        ("POST", "/youtube/v3/comments/setModerationStatus") => {
+            n.list("yt:moderated").push(json!([r.query.get("id"), r.query.get("moderationStatus")]));
+            empty(204)
+        }
         ("DELETE", "/youtube/v3/videos") => {
             let id = r.query.get("id").cloned().unwrap_or_default();
             n.list("yt:videos").retain(|v| v["id"] != json!(id));
@@ -2256,6 +2288,9 @@ async fn youtube(t: &T) {
     assert_eq!(t.net().last("yto", "POST", "/token").form()["grant_type"], "refresh_token");
     let a = t.call("youtube", "account", json!({"account_id": "UC1", "handle": null}), None).await.unwrap();
     assert_eq!((a["followers"].as_i64(), a["handle"].as_str()), (Some(2500), Some("@northwindtv")));
+    // A comment held for review: reversible, so not `rejected`.
+    t.call("youtube", "hide_comment", json!({"id": "Ug-fan"}), Some("hide:yt1")).await.unwrap();
+    assert_eq!(t.net().list("yt:moderated").clone(), vec![json!(["Ug-fan", "heldForReview"])]);
     t.call("youtube", "delete", json!({"id": out["id"]}), Some(&format!("delete:{key}"))).await.unwrap();
     assert!(!t.net().list("yt:videos").iter().any(|v| v["id"] == out["id"]));
 }
@@ -2723,6 +2758,11 @@ fn fake_reddit(n: &mut Net, r: &Req) -> Resp {
             n.list("rd:comments").push(json!({"name": id, "parent": f.get("thing_id"), "text": f.get("text")}));
             ok(json!({"json": {"errors": [], "data": {"things": [{"kind": "t1", "data": {"name": id}}]}}}))
         }
+        ("POST", "/api/vote") => {
+            let f = r.form();
+            n.list("rd:votes").push(json!([f.get("id"), f.get("dir")]));
+            ok(json!({}))
+        }
         ("POST", "/api/del") => {
             let id = r.form().get("id").cloned().unwrap_or_default();
             n.list("rd:posts").retain(|p| p["name"] != json!(id));
@@ -2815,6 +2855,9 @@ async fn reddit(t: &T) {
     assert_eq!(t.net().last("rdw", "POST", "/api/v1/access_token").form()["grant_type"], "refresh_token");
     let a = t.call("reddit", "account", json!({"account_id": null, "handle": null}), None).await.unwrap();
     assert_eq!((a["followers"].as_i64(), a["handle"].as_str()), (Some(77), Some("northwind_bakery")));
+    // A like on a comment is a vote up on the comment's fullname (`t1_`), which the inbox keeps as its external id.
+    t.call("reddit", "like", json!({"id": "t1_x1"}), Some("like:rd1")).await.unwrap();
+    assert_eq!(t.net().list("rd:votes").clone(), vec![json!(["t1_x1", "1"])]);
     t.call("reddit", "delete", json!({"id": selfp["id"]}), Some(&format!("delete:{key}"))).await.unwrap();
     assert!(!t.net().list("rd:posts").iter().any(|p| p["name"] == selfp["id"]));
 }
