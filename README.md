@@ -130,6 +130,7 @@ What the descriptions can do varies by network and is written per network in the
 - **X.** A lost post is not resent (X honours no idempotency key); direct messages are not read; link clicks are not read; the limit is fixed at 280 characters.
 - **LinkedIn member.** A lost post fails; mentions and hashtags are plain text; member numbers and comments are not read (they need partner access).
 - **Facebook Page.** A page's comments are not read yet; videos over 25 MB.
+- **Acting from the inbox.** Liking a Reddit comment sends the comment's fullname (`t1_...`) as the id, which the inbox keeps as its external id; this is read from the documentation, not run. X accounts connected before 0.11.0 must connect again before a reply can be hidden, because hiding needs the `tweet.moderate.write` scope.
 - **Instagram.** Delete is not offered (the API has none); a lost story fails.
 - **TikTok.** Delete and comments (no API); a lost chunk stops the call; no more than ten photos.
 - **Pinterest and Reddit.** Pinterest comments (no API) and Reddit video posts are missing.
