@@ -2411,7 +2411,7 @@ async fn acts_net(t: &T, name: &str, cid: i64, ops: &[(&str, &str)], idem: bool,
         .rows("SocialMessage", json!({}))
         .await
         .into_iter()
-        .find(|m| m["via_connection"] == conn.to_string() && m["external_id"] == cid.to_string())
+        .find(|m| m["via_connection"] == conn.to_string() && m["external_id"].as_str().is_some_and(|e| e == cid.to_string()))
         .expect("the comment was read");
     (net, conn, uid(&comment["id"]))
 }
