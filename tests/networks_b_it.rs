@@ -2450,7 +2450,8 @@ async fn inbox_acts_faults(t: &T) {
     let m = state(comment).await;
     assert!(m["liked_at"].is_string() && m["act_pending"].is_null() && m["act_failure"].is_null(), "liked at the second try: {m:?}");
 
-    // The same lost answer on an act that carries no key the network knows: not sent again (it may have been done).
+    // The same lost answer on an act whose operation names no idempotency header: still sent again (the platform keeps its
+    // own call key, the network is told nothing), and it ends done. Hiding is the same however often it is asked.
     let lose = Arc::new(Mutex::new(true));
     let (net, _c, comment) = acts_net(t, "lemmy_nokey", 502, &[("hide_comment", "hide")], false, move |_| {
         if std::mem::replace(&mut *lose.lock().unwrap(), false) { Resp::Lost } else { ok(json!({})) }
@@ -2458,9 +2459,10 @@ async fn inbox_acts_faults(t: &T) {
     .await;
     t.act(&t.author, "SocialMessage", comment, "hide", json!({})).await.unwrap();
     t.work().await;
-    assert_eq!(net.to("POST", "/act/hide/").len(), 1, "not sent twice without a key to say it is the same: {:?}", net.order());
+    assert_eq!(net.to("POST", "/act/hide/").len(), 2, "sent again: {:?}", net.order());
+    assert!(net.to("POST", "/act/hide/").iter().all(|r| r.header("idempotency-key").is_empty()), "no header was declared, none is sent");
     let m = state(comment).await;
-    assert!(m["hidden_at"].is_null() && m["act_pending"].is_null() && m["act_failure"].as_str().is_some(), "said so: {m:?}");
+    assert!(m["hidden_at"].is_string() && m["act_pending"].is_null() && m["act_failure"].is_null(), "hidden at the second try: {m:?}");
 
     // 429 with Retry-After: the first try is refused and the message says it will try again; the next turn, inside the
     // wait, sends nothing; once it has passed the act goes out and the notice is gone.
