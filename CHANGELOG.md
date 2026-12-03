@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+No change to what the app does or stores. Tests now prove what the inbox's acts do when a network fails: a like, hide or delete whose answer was lost is sent again under the same key and never twice; a 429 is waited out for the time the network names; a connection without the operation says so; a snoozed message a person reopened is not put back by the wake. The acts' requests are checked for X, Instagram (both sign-ins), YouTube and Reddit. Known limits (README): Reddit's comment name, X needs a reconnect to hide.
+
 ## 0.11.1
 
 The app now says what an agent's calls are (AG-4). A post waiting for approval is marked as something that leaves when it is sent; the writing helpers, checking a connection, disconnecting an account, deleting a post on the network, replying and the reply options leave the installation and are marked so; approving, moving a message and changes to settings, connections, reviews and notice opt-outs stay a person's decision; disconnecting and deleting on the network are destructive. Package `social` 0.1.2. No code or database change.
