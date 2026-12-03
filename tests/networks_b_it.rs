@@ -2445,6 +2445,7 @@ async fn inbox_acts_faults(t: &T) {
     t.work().await;
     let sent = net.to("POST", "/act/like/");
     assert_eq!(sent.len(), 2, "sent again after the lost answer: {:?}", net.order());
+    assert!(!sent[0].header("idempotency-key").is_empty(), "a key goes with the call");
     assert_eq!(sent[0].header("idempotency-key"), sent[1].header("idempotency-key"), "under the same key");
     assert_eq!(taken.lock().unwrap().len(), 1, "one act for the network: one key");
     let m = state(comment).await;
