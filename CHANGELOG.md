@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+The app now says what an agent's calls are (AG-4). A post waiting for approval is marked as something that leaves when it is sent; the writing helpers, checking a connection, disconnecting an account, deleting a post on the network, replying and the reply options leave the installation and are marked so; approving, moving a message and changes to settings, connections, reviews and notice opt-outs stay a person's decision; disconnecting and deleting on the network are destructive. Package `social` 0.1.2. No code or database change.
+
 ## 0.11.0
 
 Needs the same platform as 0.10.0. Package `social` 0.1.1: new fields on an inbox message and the status Snoozed; no other database change, no new interface route. A connection already taken keeps the description it took: an administrator takes the offered description again to get the new reading, numbers and acts.
