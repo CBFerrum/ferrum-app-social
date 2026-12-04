@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-server-b7410e?style=flat-square&logo=rust)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-data-336791?style=flat-square&logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React%20%2B%20TypeScript-interface-0ea5e9?style=flat-square&logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-26%20Rust%20%2B%20106%20UI-16a34a?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-27%20Rust%20%2B%20110%20UI-16a34a?style=flat-square)
 
 ### Plan a post once, approve it, send it to each network within its limits, and answer what comes back.
 
@@ -48,7 +48,7 @@ CRM, helpdesk and documents. Networks are descriptions, not code, so a new one n
 | **Depends on** | Ferrum platform `>=0.4.0, <0.5`; the platform's connections |
 | **Works with** | Platform connections and approvals, CRM (inbox sender matching), any app that holds handles |
 | **Languages** | English, Arabic, Hindi |
-| **Tests** | 26 Rust tests against a real PostgreSQL and fakes of each network, 106 interface tests |
+| **Tests** | 27 Rust tests against a real PostgreSQL and fakes of each network, 110 interface tests |
 | **Licence** | AGPL-3.0-only |
 
 ## 📸 Screenshots
@@ -178,7 +178,10 @@ What the descriptions can do varies by network and is written per network in the
 ### 📥 Inbox
 
 - **Comments, mentions and direct messages** arrive on the connection's inbound address or by a pull, are found by the network's id so each arrives once, and are routed to the account by the handle, the post they answer, or the one account the connection reaches.
-- **Handle it.** New, Assigned, Answered, Closed. Assign to a person; tags (the platform's); saved replies; reply through the network, once each, or a direct message.
+- **Handle it.** New, Assigned, Answered, Snoozed, Closed. Assign to a person; tags (the platform's); saved replies; reply through the network, once each, or a direct message.
+- **Snooze.** A message can be put aside until a time; it comes back to the status it had, woken by the upkeep. Answering it wakes it too, and a message a person has moved on since is left alone.
+- **Like, hide or delete a comment on the network** from the inbox, offered only where the account's connection describes how (like: X, Mastodon, Bluesky, Reddit; hide: Instagram, YouTube, X; delete: Instagram). Each act is one queued job under its own key, so the network is asked once and a lost answer is sent again under the same key; a "too many requests" answer is waited out for the time the network names; the message shows when it was done or what the network said. Deleting is for a Social Approver or Social Manager and closes the message.
+- **More networks read into the inbox.** WordPress, Lemmy, Tumblr (replies; no answer is possible) and Farcaster, by description only; 13 of the 33 networks read.
 - **Keyboard desk.** `j`, `k`, `r` and `e` move and act.
 - **Sender matching.** Social Settings can match a sender to a record of an entity you name (CRM, for example), where installed and a field holds handles.
 - **Erasure** reaches handles written as addresses, message text and the replies written to them.
@@ -201,6 +204,7 @@ What the descriptions can do varies by network and is written per network in the
 ### 🔐 Roles and data
 
 - **Personal-data requests** reach message senders, message text and replies written to them. Handles that are not addresses are found by name for a person to judge, never erased by request.
+- **Agents.** Every action declares what an agent may do with it: a post waiting for approval is marked as something that leaves when it is sent; the writing helpers, checking a connection and replying leave the installation; approving, moving a message and changes to settings, connections, reviews and notice opt-outs stay a person's decision; disconnecting and deleting on the network are destructive.
 - **Assistant.** It knows post, publication, insight and message states and suggests "Which posts wait for approval?" and "Which messages have not been answered?".
 
 ## 🧭 How it works
@@ -247,7 +251,7 @@ Social asks for operations by what it needs (`publish`, `reply`, `messages`, `me
 | SocialPost (with SocialTarget, SocialItem, SocialMedia) | What a brand says, to one or more accounts | Status (Draft, In Review, Approved, Rejected, Sending, Published, Failed), versions, follow-ups, media, time, repeat |
 | SocialPublication | A post as it went to one account | Network id, sent, failed, permalink, numbers |
 | SocialInsight, SocialMetric | What a publication or account had by a day | Impressions, reach, engagements, clicks, followers |
-| SocialMessage, SocialReply, SocialSavedReply | The inbox | Kind (Comment, Mention, Direct), status (New, Assigned, Answered, Closed) |
+| SocialMessage, SocialReply, SocialSavedReply | The inbox | Kind (Comment, Mention, Direct), status (New, Assigned, Answered, Snoozed, Closed), snoozed until |
 | SocialPostingTime | A time posts go out at | Weekday, time, account or brand |
 | SocialTemplate, SocialSet, SocialSnippet, SocialSignature, SocialVariable | The library | |
 | SocialReview | What an outside reviewer said | Comment, approval, changes asked for |
@@ -345,6 +349,8 @@ Notes. 🟡 for a leader means a higher plan, a paid edition, or partial or unco
 
 ### ✅ Recently shipped
 
+- [x] **0.11.2** Tests prove what the inbox's acts do when a network fails: a lost answer is sent again under the same key and never twice, a 429 is waited out, and a reopened snoozed message is not put back.
+- [x] **0.11.1** Every action says what an agent's calls of it are: waiting for approval, approving, changes to settings and connections stay a person's decision; disconnecting and deleting on the network are marked destructive.
 - [x] **0.11.0** Four more networks read into the inbox (WordPress, Lemmy, Tumblr replies, Farcaster), WordPress and DEV give per-post numbers, a comment can be liked, hidden or deleted on the network from the inbox where the network offers it, a message can be snoozed, every action has a contract.
 - [x] **0.10.0** Upkeep is one workspace's: needs Ferrum 0.4.0.
 - [x] **0.9.3** — An outside reviewer's verdict comes only by their review link: a member cannot record one in their name.
