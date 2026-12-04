@@ -7,7 +7,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-0.11.1-db2777?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.2-db2777?style=flat-square)](CHANGELOG.md)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)](LICENSE)
 [![Ferrum platform](https://img.shields.io/badge/runs%20on-Ferrum-2f5bea?style=flat-square)](https://github.com/CBFerrum/Ferrum)
 ![Rust](https://img.shields.io/badge/Rust-server-b7410e?style=flat-square&logo=rust)
@@ -42,7 +42,7 @@ CRM, helpdesk and documents. Networks are descriptions, not code, so a new one n
 
 | | |
 |---|---|
-| **Version** | 0.11.1 (package `social` 0.1.2) |
+| **Version** | 0.11.2 (package `social` 0.1.2) |
 | **Kind** | Its own interface at `/social/` (compose, calendar, posting times, accounts, media, inbox, numbers, library, automation, notices) plus Ferrum's standard lists and forms |
 | **What it adds** | 30 entities (27 records and 3 line tables), 4 roles, 10 reports, 1 weekly report document and automation, 8 message templates, 33 network descriptions, 10 left-menu pages, 1 create shortcut |
 | **Depends on** | Ferrum platform `>=0.4.0, <0.5`; the platform's connections |
@@ -130,6 +130,7 @@ What the descriptions can do varies by network and is written per network in the
 - **X.** A lost post is not resent (X honours no idempotency key); direct messages are not read; link clicks are not read; the limit is fixed at 280 characters.
 - **LinkedIn member.** A lost post fails; mentions and hashtags are plain text; member numbers and comments are not read (they need partner access).
 - **Facebook Page.** A page's comments are not read yet; videos over 25 MB.
+- **Acting from the inbox.** Liking a Reddit comment sends the comment's fullname (`t1_...`) as the id, which the inbox keeps as its external id; this is read from the documentation, not run. X accounts connected before 0.11.0 must connect again before a reply can be hidden, because hiding needs the `tweet.moderate.write` scope.
 - **Instagram.** Delete is not offered (the API has none); a lost story fails.
 - **TikTok.** Delete and comments (no API); a lost chunk stops the call; no more than ten photos.
 - **Pinterest and Reddit.** Pinterest comments (no API) and Reddit video posts are missing.

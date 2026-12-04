@@ -2049,7 +2049,8 @@ async fn scenario() {
 
     // ───────────── numbers, by day, named by what they are ─────────────
     let reads = t.net.lock().unwrap().reads;
-    let day = (due.date_naive() + Duration::days(10)).and_hms_opt(8, 0, 0).unwrap().and_utc();
+    // The publications went out on the real day, which is not `due`'s when the run crosses midnight UTC.
+    let day = (Utc::now().date_naive() + Duration::days(10)).and_hms_opt(8, 0, 0).unwrap().and_utc();
     ferrum_app_social::maintenance_at(&t.k, t.tenant, day).await.unwrap();
     let metric_rows = t.rows("SocialMetric", json!({"day": day.date_naive().to_string()})).await;
     let account_row = metric_rows.iter().find(|m| m["account"] == json!(nw_key.to_string()) && m["publication"].is_null()).expect("the account's own numbers");
